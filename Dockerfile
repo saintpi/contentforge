@@ -1,4 +1,4 @@
-# Build the Vite app with a pinned Node runtime.
+# Stage 1 — build the SPA and the auth server.
 FROM node:22-alpine AS build
 WORKDIR /app
 
@@ -7,14 +7,28 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# Serve only the compiled static assets; nginx runs as an unprivileged user.
-FROM nginx:1.27-alpine AS runtime
-RUN apk add --no-cache libcap \
-    && setcap 'cap_net_bind_service=+ep' /usr/sbin/nginx \
-    && mkdir -p /tmp/nginx/client_temp /tmp/nginx/proxy_temp /tmp/nginx/fastcgi_temp /tmp/nginx/uwsgi_temp /tmp/nginx/scgi_temp \
-    && chown -R nginx:nginx /tmp/nginx
-COPY nginx.conf /etc/nginx/nginx.conf
-COPY --from=build /app/dist/ /usr/share/nginx/html/
-USER nginx
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+# Stage 2 — one Node process serves the API and the built SPA.
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    PORT=8080 \
+    DATA_DIR=/data \
+    STATIC_DIR=/app/dist
+
+COPY package.json ./
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server/dist ./server/dist
+
+# The database lives on the volume, so it has to stay writable by the
+# unprivileged runtime user.
+RUN mkdir -p /data && chown -R node:node /data /app
+USER node
+
+VOLUME ["/data"]
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "server/dist/index.js"]

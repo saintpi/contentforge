@@ -8,9 +8,12 @@ import type { IconName } from './Icon'
 import { Modal } from './Modal'
 import { Button, IconButton, Tag } from './ui'
 import { navigate, useRoute } from '../lib/router'
+import { useAuth } from '../lib/authContext'
 import { useStore } from '../lib/useStore'
 import { findStyle } from '../lib/data'
 import { fmtDay, isoDate } from '../lib/format'
+import { applyTheme, getStoredTheme } from '../lib/theme'
+import type { Theme } from '../lib/theme'
 
 /* ------------------------------------------------------------------- mark */
 
@@ -242,15 +245,113 @@ function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () => void }
   )
 }
 
+/* ----------------------------------------------------------- account menu */
+
+function AccountMenu() {
+  const { user, signOut } = useAuth()
+  const [open, setOpen] = useState(false)
+  const container = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (container.current && !container.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  if (!user) return null
+
+  return (
+    <div className="relative shrink-0" ref={container}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Account menu for ${user.email}`}
+        title={user.email}
+        className="grid h-8 w-8 place-items-center rounded-full border border-signal/40 bg-signal/12 font-display text-[12px] uppercase text-signal transition-colors hover:bg-signal/20"
+      >
+        {user.email.slice(0, 1)}
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="cf-panel-lit absolute right-0 top-10 z-50 w-[238px] rounded-[var(--radius-sm)] border border-line bg-panel p-1.5 shadow-xl"
+        >
+          <div className="px-2.5 py-2">
+            <p className="truncate font-display text-[12.5px] text-ink">{user.email}</p>
+            <p className="mt-0.5 truncate text-[11px] text-ink-3">
+              {user.name} · {user.role}
+            </p>
+          </div>
+          <div className="my-1 h-px bg-line-soft" />
+          {user.role === 'admin' ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                navigate('/team')
+              }}
+              className="flex w-full items-center gap-2 rounded-[var(--radius-xs)] px-2.5 py-2 text-left text-[12.5px] text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink"
+            >
+              <Icon name="shield" size={14} />
+              Team &amp; access
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              void signOut()
+            }}
+            className="flex w-full items-center gap-2 rounded-[var(--radius-xs)] px-2.5 py-2 text-left text-[12.5px] text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink"
+          >
+            <Icon name="lock" size={14} />
+            Sign out
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /* --------------------------------------------------------------- app shell */
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { state, generateShort, toast } = useStore()
+  const { user } = useAuth()
   const route = useRoute()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [theme, setTheme] = useState<Theme>(getStoredTheme)
+  const [hash, setHash] = useState(() => window.location.hash)
+
+  useEffect(() => applyTheme(theme), [theme])
+
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+
+  const onTeam = hash.replace(/^#/, '').startsWith('/team')
 
   const active = state.channels.find((c) => c.id === state.activeChannelId) ?? state.channels[0]
 
@@ -353,6 +454,23 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </button>
           </li>
+          {user?.role === 'admin' ? (
+            <li>
+              <button
+                type="button"
+                onClick={() => navigate('/team')}
+                aria-current={onTeam ? 'page' : undefined}
+                className={`flex w-full items-center gap-2.5 rounded-[var(--radius-xs)] px-2.5 py-2 text-left text-[13px] font-display transition-colors ${
+                  onTeam
+                    ? 'cf-rail bg-signal/8 pl-4 text-ink'
+                    : 'text-ink-2 hover:bg-panel-2 hover:text-ink'
+                }`}
+              >
+                <Icon name="shield" size={15} className={onTeam ? 'text-signal' : ''} />
+                Team
+              </button>
+            </li>
+          ) : null}
         </ul>
       </nav>
 
@@ -429,6 +547,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               ⌘K
             </kbd>
           </button>
+
+          <IconButton
+            icon={theme === 'dark' ? 'sun' : 'moon'}
+            label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+          />
+
+          <AccountMenu />
 
           <button
             type="button"
