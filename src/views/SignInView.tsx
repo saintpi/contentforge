@@ -71,8 +71,11 @@ export function SignInView() {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [setupToken, setSetupToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
+  /** True while the workspace has no accounts, so the owner can claim it. */
+  const [needsSetup, setNeedsSetup] = useState(false)
 
   const copy = COPY[route.mode]
   const message = localError ?? error
@@ -82,6 +85,23 @@ export function SignInView() {
     clearError()
   }, [route.mode, clearError])
 
+  // Only the sign-in screen can be in the "no accounts yet" state.
+  useEffect(() => {
+    if (route.mode !== 'signin') return
+    let cancelled = false
+    authApi
+      .setupStatus()
+      .then((status) => {
+        if (!cancelled) setNeedsSetup(status.needsSetup)
+      })
+      .catch(() => {
+        /* The status is a hint only — a failure must not block sign-in. */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [route.mode])
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (busy) return
@@ -90,6 +110,25 @@ export function SignInView() {
     setBusy(true)
 
     try {
+      if (route.mode === 'signin' && needsSetup) {
+        if (!setupToken.trim()) {
+          setLocalError('Paste the setup token from the deployment environment.')
+          return
+        }
+        if (password.length < 8) {
+          setLocalError('Use at least 8 characters for the password.')
+          return
+        }
+        const { user } = await authApi.setup(
+          setupToken.trim(),
+          email.trim(),
+          name.trim(),
+          password,
+        )
+        adopt(user)
+        return
+      }
+
       if (route.mode === 'signin') {
         const ok = await signIn(email.trim(), password)
         if (!ok) return
@@ -145,21 +184,39 @@ export function SignInView() {
 
         <div className="cf-panel-lit mt-5 rounded-[var(--radius-md)] border border-line bg-panel p-5 sm:p-6">
           <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-ink-3">
-            {copy.eyebrow}
+            {needsSetup && route.mode === 'signin' ? 'First run' : copy.eyebrow}
           </p>
           <h1 className="mt-1 font-display text-[19px] font-semibold tracking-tight text-ink sm:text-[21px]">
-            {copy.title}
+            {needsSetup && route.mode === 'signin' ? 'Create the first admin' : copy.title}
           </h1>
-          <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-3">{copy.blurb}</p>
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-3">
+            {needsSetup && route.mode === 'signin'
+              ? 'This workspace has no accounts yet. Use the SETUP_TOKEN from the deployment environment to claim it.'
+              : copy.blurb}
+          </p>
 
           <form className="mt-5 space-y-3.5" onSubmit={onSubmit}>
+            {route.mode === 'signin' && needsSetup ? (
+              <Field label="Setup token" hint="The SETUP_TOKEN set on the deployment.">
+                <TextInput
+                  type="password"
+                  icon="lock"
+                  autoComplete="off"
+                  autoFocus
+                  value={setupToken}
+                  onChange={(e) => setSetupToken(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </Field>
+            ) : null}
+
             {route.mode === 'signin' ? (
               <Field label="Email">
                 <TextInput
                   type="email"
                   icon="send"
                   autoComplete="username"
-                  autoFocus
+                  autoFocus={!needsSetup}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@studio.com"
@@ -167,13 +224,13 @@ export function SignInView() {
               </Field>
             ) : null}
 
-            {route.mode === 'invite' ? (
+            {route.mode === 'invite' || (route.mode === 'signin' && needsSetup) ? (
               <Field label="Your name">
                 <TextInput
                   type="text"
                   icon="pencil"
                   autoComplete="name"
-                  autoFocus
+                  autoFocus={route.mode === 'invite'}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Sam Rivera"
@@ -188,7 +245,9 @@ export function SignInView() {
               <TextInput
                 type="password"
                 icon="lock"
-                autoComplete={route.mode === 'signin' ? 'current-password' : 'new-password'}
+                autoComplete={
+                  route.mode === 'signin' && !needsSetup ? 'current-password' : 'new-password'
+                }
                 autoFocus={route.mode === 'reset'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -223,13 +282,15 @@ export function SignInView() {
               className="w-full"
               disabled={busy}
             >
-              {busy ? 'Working…' : copy.action}
+              {busy ? 'Working…' : needsSetup && route.mode === 'signin' ? 'Create admin' : copy.action}
             </Button>
           </form>
         </div>
 
         <p className="mt-4 text-center text-[11.5px] leading-relaxed text-ink-3">
-          Invite-only workspace — ask an admin for an invite link.
+          {needsSetup && route.mode === 'signin'
+            ? 'The setup token is the SETUP_TOKEN environment variable on the deployment.'
+            : 'Invite-only workspace — ask an admin for an invite link.'}
         </p>
       </div>
     </div>

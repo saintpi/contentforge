@@ -36,7 +36,7 @@ req() { # method url jar [json]
 
 DATA_DIR="$DATA" PORT="$PORT" \
 ADMIN_EMAIL=admin@studio.test ADMIN_PASSWORD='super-secret-1' \
-ADMIN_NAME='Root Admin' PUBLIC_URL="$BASE" \
+ADMIN_NAME='Root Admin' PUBLIC_URL="$BASE" SETUP_TOKEN='setup-token-abc' \
   node "$ROOT/server/dist/index.js" > "$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 trap 'kill $SERVER_PID 2>/dev/null' EXIT
@@ -64,6 +64,14 @@ echo
 echo "== 2. unauthenticated =="
 c=$(curl -s -o "$WORK/body" -w '%{http_code}' "$BASE/api/auth/me" -c "$jar_anon")
 check "GET /api/auth/me (no cookie) -> 401" "$c" "401"
+
+echo
+echo "== 2b. setup status =="
+c=$(curl -s -o "$WORK/body" -w '%{http_code}' "$BASE/api/auth/setup-status" -c "$jar_anon")
+check "GET /api/auth/setup-status -> 200" "$c" "200"
+contains "an existing workspace does not need setup" "$(cat "$WORK/body")" '"needsSetup":false'
+c=$(req POST "$BASE/api/auth/setup" "$jar_anon" '{"token":"setup-token-abc","email":"second@studio.test","name":"Second Admin","password":"another-pass-9"}')
+check "POST setup on a workspace that already has accounts -> 409" "$c" "409"
 
 echo
 echo "== 3. sign in with the bootstrapped admin =="
@@ -200,6 +208,50 @@ if grep -qE 'super-secret-1|member-pass-1|brand-new-pass-2' "$WORK/server.log"; 
 else
   ok "server log holds no passwords"
 fi
+
+echo
+echo "== 13. first-run setup on an empty workspace =="
+# A second server with no ADMIN_* variables: only SETUP_TOKEN. This is the
+# path an owner uses when the environment variables were never configured.
+PORT2=$((PORT + 1))
+BASE2="http://127.0.0.1:$PORT2"
+DATA2="$WORK/data2"
+JAR2="$WORK/setup.jar"
+DATA_DIR="$DATA2" PORT="$PORT2" \
+SETUP_TOKEN='fresh-setup-token' PUBLIC_URL="$BASE2" \
+  node "$ROOT/server/dist/index.js" > "$WORK/server2.log" 2>&1 &
+SERVER2_PID=$!
+for _ in $(seq 1 60); do
+  if curl -sf -o /dev/null "$BASE2/api/health"; then break; fi
+  sleep 0.25
+done
+if ! curl -sf -o /dev/null "$BASE2/api/health"; then
+  bad "second server did not start" "no health response"
+else
+  ok "second server started"
+  curl -s -o /dev/null -c "$JAR2" "$BASE2/api/health"
+
+  c=$(curl -s -o "$WORK/body" -w '%{http_code}' "$BASE2/api/auth/setup-status" -c "$JAR2")
+  check "GET setup-status on an empty workspace -> 200" "$c" "200"
+  contains "empty workspace reports needsSetup" "$(cat "$WORK/body")" '"needsSetup":true'
+
+  c=$(req POST "$BASE2/api/auth/setup" "$JAR2" '{"token":"wrong-token","email":"owner@studio.test","name":"Owner","password":"owner-pass-1"}')
+  check "POST setup with the wrong token -> 403" "$c" "403"
+
+  c=$(req POST "$BASE2/api/auth/setup" "$JAR2" '{"token":"fresh-setup-token","email":"owner@studio.test","name":"Owner","password":"owner-pass-1"}')
+  check "POST setup with the right token -> 201" "$c" "201"
+  contains "the first account is an admin" "$(cat "$WORK/body")" '"role":"admin"'
+
+  c=$(req GET "$BASE2/api/auth/me" "$JAR2")
+  check "the setup session is signed in -> 200" "$c" "200"
+
+  c=$(req POST "$BASE2/api/auth/setup" "$JAR2" '{"token":"fresh-setup-token","email":"second@studio.test","name":"Second","password":"second-pass-1"}')
+  check "the setup token cannot create a second admin -> 409" "$c" "409"
+
+  c=$(req POST "$BASE2/api/auth/signin" "$JAR2" '{"email":"owner@studio.test","password":"owner-pass-1"}')
+  check "the owner can sign in afterwards -> 200" "$c" "200"
+fi
+kill $SERVER2_PID 2>/dev/null
 
 echo
 printf 'RESULT  %s passed, %s failed\n' "$PASS" "$FAIL"

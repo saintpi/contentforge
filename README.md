@@ -31,6 +31,7 @@ server: { host: '127.0.0.1', port: 5178, proxy: { '/api': 'http://127.0.0.1:8080
 ## Access control
 
 - **No public signup.** The first admin comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD` and is only created when the database has no users. After that, admins create invite links.
+- **First-run setup.** If the database is empty and no `ADMIN_EMAIL` was configured, the sign-in screen switches to a "Create the first admin" form. It needs `SETUP_TOKEN` from the deployment environment; the token is compared in constant time and stops working the moment the first account exists. Set `SETUP_TOKEN` to any long random string.
 - **Invite links** are single-use, expire after 7 days (`INVITE_TTL_HOURS`) and are shown once — the server only stores a hash of the token, so the link cannot be recovered later.
 - **Sessions** live server-side. The cookie is `httpOnly`, `SameSite=Lax`, `Path=/`, host-only (no `Domain`) and `Secure` whenever the request is HTTPS (`SESSION_COOKIE_SECURE=always|never|auto`). A sign-in rotates the session id; sign-out destroys the session.
 - **CSRF**: every state-changing endpoint needs the double-submit token (`cf_csrf` cookie copied into the `X-CSRF-Token` header) plus a matching `Origin`/`Host`.
@@ -43,6 +44,8 @@ server: { host: '127.0.0.1', port: 5178, proxy: { '/api': 'http://127.0.0.1:8080
 | Method | Path | Who |
 | --- | --- | --- |
 | `GET` | `/api/health` | anyone |
+| `GET` | `/api/auth/setup-status` | anyone — `{ needsSetup }` while the workspace has no accounts |
+| `POST` | `/api/auth/setup` | anyone — `{ token, email, name, password }`, only while no accounts exist |
 | `GET` | `/api/auth/me` | anyone (401 when signed out) |
 | `POST` | `/api/auth/signin` | anyone |
 | `POST` | `/api/auth/signout` | anyone |
@@ -63,6 +66,7 @@ server: { host: '127.0.0.1', port: 5178, proxy: { '/api': 'http://127.0.0.1:8080
 | `DATA_DIR` | `./data` | Directory holding `contentforge.json` |
 | `STATIC_DIR` | `./dist` | Directory with the built SPA |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | — | First admin, created only when no users exist |
+| `SETUP_TOKEN` | — | One-time token that lets the owner create the first admin from the sign-in screen |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `INVITE_TTL_HOURS` | `168` | Invite link lifetime |
 | `RESET_TTL_HOURS` | `24` | Password reset link lifetime |
@@ -77,8 +81,9 @@ The image is a single Node process: it serves `/api/*` **and** the built SPA on 
 1. Connect the repository, create an **Application**, pick the root `Dockerfile`.
 2. Container port: `8080`. Coolify's proxy provides HTTPS.
 3. Environment: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 8 characters), `PUBLIC_URL=https://contentforge.pivllc.us`, `NODE_ENV=production`.
-4. Volume: mount a persistent volume at `/data` — that is where `contentforge.json` lives. Back it up and keep it across redeploys.
-5. The first start creates the admin account. If the volume already has users, the environment variables are ignored on purpose — use the admin screen to add people.
+   - **Mount a persistent volume at `/data`** — that is where `contentforge.json` lives. Without it, every redeploy wipes the accounts and the first admin has to be created again.
+4. The first start creates the admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. If the volume already has users, those variables are ignored on purpose — use the admin screen to add people.
+5. **If the environment variables are missing or were added after the first deploy**, set `SETUP_TOKEN` to a long random string, redeploy, and the sign-in screen will offer "Create the first admin". The token only works until the first account exists, so it is safe to leave in place afterwards.
 
 The Dockerfile builds the SPA and the server in one stage and copies both into a `node:22-alpine` runtime that runs as the unprivileged `node` user, with a `HEALTHCHECK` against `/api/health`. `.dockerignore` keeps `.env*` files, the local database and build output out of the build context. `nginx.conf` is kept as an optional reverse-proxy config for setups that still want nginx in front — the image itself no longer contains nginx.
 

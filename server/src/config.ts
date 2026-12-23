@@ -11,6 +11,12 @@ export interface Config {
   adminEmail: string
   adminPassword: string
   adminName: string
+  /**
+   * One-time token that lets the owner create the first admin from the
+   * browser when the environment variables were not set. Only usable while
+   * the database has no accounts.
+   */
+  setupToken: string
   sessionTtlMs: number
   inviteTtlMs: number
   resetTtlMs: number
@@ -48,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adminEmail: (env.ADMIN_EMAIL ?? '').trim().toLowerCase(),
     adminPassword: env.ADMIN_PASSWORD ?? '',
     adminName: (env.ADMIN_NAME ?? '').trim() || 'Administrator',
+    setupToken: (env.SETUP_TOKEN ?? '').trim(),
     sessionTtlMs: readNumber(env, 'SESSION_TTL_HOURS', 168) * 3_600_000,
     inviteTtlMs: readNumber(env, 'INVITE_TTL_HOURS', 168) * 3_600_000,
     resetTtlMs: readNumber(env, 'RESET_TTL_HOURS', 24) * 3_600_000,

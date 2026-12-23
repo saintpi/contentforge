@@ -13,6 +13,7 @@ import {
   serializeCookie,
 } from './http.js'
 import { DUMMY_HASH, hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
+import { sameSecret } from './secrets.js'
 import { createSession, destroySession, hashToken, randomToken, readSession, rotateSession } from './sessions.js'
 import type { InviteRecord, ResetRecord, Role, UserRecord } from './store.js'
 
@@ -128,6 +129,83 @@ function tooManyRequests(res: ServerResponse, ctx: AppContext, retryAfterMs: num
 }
 
 /* ------------------------------------------------------------- endpoints */
+
+/**
+ * Whether the workspace still has no accounts at all.
+ *
+ * This is the only public hint about the account state, and it stays true
+ * only until the first admin exists. It tells an owner who arrives at a
+ * sign-in form they cannot pass, that the workspace needs its first admin.
+ */
+function setupStatus(res: ServerResponse, ctx: AppContext): void {
+  sendJson(res, 200, { needsSetup: ctx.db.listUsers().length === 0 }, ctx.cookies)
+}
+
+/**
+ * Creates the first admin from the browser.
+ *
+ * Only possible while the database has no accounts, and only with the
+ * SETUP_TOKEN from the environment. The token is compared in constant time.
+ * Once an account exists this endpoint does nothing, so the token cannot be
+ * reused to add a second admin later.
+ */
+async function runSetup(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: AppContext,
+): Promise<void> {
+  if (!requireCsrf(req, res, ctx)) return
+  const body = await bodyOf(req, res, ctx)
+  if (!body) return
+
+  if (ctx.db.listUsers().length > 0) {
+    sendJson(res, 409, { error: 'already_setup' }, ctx.cookies)
+    return
+  }
+  if (!ctx.config.setupToken) {
+    sendJson(res, 404, { error: 'not_found' }, ctx.cookies)
+    return
+  }
+
+  const token = typeof body.token === 'string' ? body.token : ''
+  if (!sameSecret(token, ctx.config.setupToken)) {
+    ctx.limiters.acceptIp.fail(clientIp(req, ctx.config.trustProxy))
+    sendJson(res, 403, { error: 'invalid_setup_token' }, ctx.cookies)
+    return
+  }
+
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  const password = typeof body.password === 'string' ? body.password : ''
+  if (!isEmail(email) || password.length < MIN_PASSWORD_LENGTH) {
+    sendJson(res, 400, { error: 'invalid_request' }, ctx.cookies)
+    return
+  }
+
+  const now = new Date().toISOString()
+  const user: UserRecord = {
+    id: randomToken(12),
+    email,
+    name: name || email.split('@')[0],
+    role: 'admin',
+    passwordHash: await hashPassword(password),
+    createdAt: now,
+    disabled: false,
+    mustChangePassword: false,
+    lastLoginAt: now,
+  }
+  ctx.db.insertUser(user)
+
+  const { token: sessionToken } = createSession(
+    ctx.db,
+    user.id,
+    { ip: clientIp(req, ctx.config.trustProxy), userAgent: userAgent(req) },
+    ctx.config.sessionTtlMs,
+  )
+  ctx.cookies.push(sessionCookie(ctx, sessionToken))
+  console.log(`[auth] first admin created through setup (${email})`)
+  sendJson(res, 201, { user: publicUser(user) }, ctx.cookies)
+}
 
 function health(res: ServerResponse, ctx: AppContext): void {
   sendJson(
@@ -495,6 +573,12 @@ export async function handleApi(
   }
 
   switch (`${method} ${path}`) {
+    case 'GET /api/auth/setup-status':
+      setupStatus(res, ctx)
+      return
+    case 'POST /api/auth/setup':
+      await runSetup(req, res, ctx)
+      return
     case 'GET /api/auth/me':
       me(req, res, ctx)
       return

@@ -99,7 +99,21 @@ async function request<T>(
   return payload as T
 }
 
+export interface SetupStatus {
+  /** True while the workspace has no accounts at all. */
+  needsSetup: boolean
+}
+
 export const authApi = {
+  setupStatus: () => request<SetupStatus>('/api/auth/setup-status'),
+
+  /** Creates the first admin. Needs the SETUP_TOKEN from the deployment. */
+  setup: (token: string, email: string, name: string, password: string) =>
+    request<{ user: AuthUser }>('/api/auth/setup', {
+      method: 'POST',
+      body: { token, email, name, password },
+    }),
+
   me: () => request<{ user: AuthUser }>('/api/auth/me'),
 
   signIn: (email: string, password: string) =>
