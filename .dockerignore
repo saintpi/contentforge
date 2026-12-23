@@ -1,0 +1,25 @@
+# Environment files and credentials — never send these in the build context.
+.env*
+**/.env*
+*.local
+**/*.local
+*credential*
+**/*credential*
+*secret*
+**/*secret*
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+
+# Build/runtime and repository noise.
+node_modules
+**/node_modules
+dist
+**/dist
+.git
+**/.git
+.DS_Store
+**/.DS_Store

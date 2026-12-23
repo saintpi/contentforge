@@ -1,0 +1,232 @@
+@import 'tailwindcss';
+
+/*
+  ContentForge — "Control Room"
+  A dark, instrument-like workspace. The footage is the brightest thing on
+  screen; every measurement is drawn like studio gear (segmented meters,
+  monospace timecode, hairline rules) and one signal-lime accent marks
+  anything live, selected or armed.
+*/
+@theme {
+  --color-void: #0a0c0b;
+  --color-panel: #101311;
+  --color-panel-2: #161a17;
+  --color-panel-3: #1d221e;
+  --color-line: #262c26;
+  --color-line-soft: #1b201c;
+
+  --color-ink: #eef2ea;
+  --color-ink-2: #9ba49a;
+  --color-ink-3: #6a7368;
+
+  --color-signal: #d9f45b;
+  --color-signal-2: #b6d13f;
+  --color-signal-ink: #10130a;
+
+  --color-ember: #ff7a52;
+  --color-amber: #ffc24a;
+  --color-mint: #5ad6a0;
+  --color-sky: #6fb2ff;
+
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-editorial: 'Instrument Serif', ui-serif, Georgia, serif;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-void);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background: var(--color-signal);
+    color: var(--color-signal-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 3px;
+    background: var(--color-line);
+    border-radius: 999px;
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 13px;
+    width: 13px;
+    margin-top: -5px;
+    border-radius: 999px;
+    background: var(--color-signal);
+    border: 2px solid var(--color-void);
+    box-shadow: 0 0 0 1px var(--color-signal-2);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #262d27 transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #262d27;
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #333c34;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Studio blueprint: a faint engineering grid under the whole app. */
+  .cf-blueprint {
+    background-image:
+      linear-gradient(to right, rgba(217, 244, 91, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(217, 244, 91, 0.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  /* Panel with a lit top edge — used for raised surfaces and popovers. */
+  .cf-panel-lit {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.045),
+      0 18px 40px -22px rgba(0, 0, 0, 0.9);
+  }
+
+  /* The one signature detail: a signal rail on the leading edge. */
+  .cf-rail {
+    position: relative;
+  }
+  .cf-rail::before {
+    content: '';
+    position: absolute;
+    inset-block: 8px;
+    inset-inline-start: 0;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--color-signal);
+    box-shadow: 0 0 10px rgba(217, 244, 91, 0.55);
+  }
+
+  .cf-tape {
+    background-image: repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.055) 0 6px,
+      transparent 6px 12px
+    );
+  }
+
+  .cf-scroll-fade {
+    mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  }
+}
+
+@keyframes cf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cf-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+@keyframes cf-meter-idle {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.cf-rise {
+  animation: cf-rise 0.36s var(--ease-out-expo) both;
+}
+
+.cf-sweep::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(217, 244, 91, 0.14), transparent);
+  animation: cf-sweep 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
