@@ -3,9 +3,11 @@ import type { FormEvent } from 'react'
 
 import { Wordmark } from '../components/AppShell'
 import { Icon } from '../components/Icon'
-import { Button, Field, TextInput } from '../components/ui'
+import { Button, Field, IconButton, TextInput } from '../components/ui'
 import { authApi, AuthApiError } from '../lib/auth'
 import { useAuth } from '../lib/authContext'
+import { applyTheme, getStoredTheme } from '../lib/theme'
+import type { Theme } from '../lib/theme'
 
 type GateMode = 'signin' | 'invite' | 'reset'
 
@@ -61,6 +63,9 @@ const COPY: Record<
 export function SignInView() {
   const { signIn, adopt, error, clearError } = useAuth()
   const route = useGateRoute()
+  const [theme, setTheme] = useState<Theme>(getStoredTheme)
+
+  useEffect(() => applyTheme(theme), [theme])
 
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -125,7 +130,14 @@ export function SignInView() {
   }
 
   return (
-    <div className="cf-blueprint flex min-h-full items-center justify-center bg-void px-4 py-8">
+    <div className="cf-blueprint relative flex min-h-full items-center justify-center bg-void px-4 py-8">
+      <div className="absolute right-4 top-4">
+        <IconButton
+          icon={theme === 'dark' ? 'sun' : 'moon'}
+          label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+        />
+      </div>
       <div className="w-full max-w-[400px]">
         <div className="flex justify-center">
           <Wordmark />
