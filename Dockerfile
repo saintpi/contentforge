@@ -5,6 +5,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+
+# Fails the image build when .dockerignore hides a file the build needs,
+# before the deployment server discovers it.
+RUN npm run check:context
+
 RUN npm run build
 
 # Stage 2 — one Node process serves the API and the built SPA.

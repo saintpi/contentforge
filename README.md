@@ -8,10 +8,15 @@ Access is **invite-only**: a Node auth server guards the SPA, admins manage acco
 
 ```bash
 npm install
-npm run build        # typecheck + SPA bundle into dist/ + server build into server/dist/
+npm run build         # typecheck + SPA bundle into dist/ + server build into server/dist/
 npm run lint
-npm run serve        # http://127.0.0.1:8080/ — API + SPA on one port
+npm run serve         # http://127.0.0.1:8080/ — API + SPA on one port
+npm run test:auth     # 59 end-to-end checks against a throwaway server and database
+npm run check:context # fails when .dockerignore hides a file the image build needs
+npm run check:build   # reproduces the container build locally with the real Docker context
 ```
+
+
 
 The server bootstraps the first admin from the environment and then only lets admins hand out invite links:
 
@@ -86,6 +91,8 @@ The image is a single Node process: it serves `/api/*` **and** the built SPA on 
 5. **If the environment variables are missing or were added after the first deploy**, set `SETUP_TOKEN` to a long random string, redeploy, and the sign-in screen will offer "Create the first admin". The token only works until the first account exists, so it is safe to leave in place afterwards.
 
 The Dockerfile builds the SPA and the server in one stage and copies both into a `node:22-alpine` runtime that runs as the unprivileged `node` user, with a `HEALTHCHECK` against `/api/health`. `.dockerignore` keeps `.env*` files, the local database and build output out of the build context. `nginx.conf` is kept as an optional reverse-proxy config for setups that still want nginx in front — the image itself no longer contains nginx.
+
+**Check the container build before deploying.** A broad ignore rule once removed `server/src/secrets.ts` from the build context, and the image only failed on the deployment server. `npm run check:context` fails when an ignore rule hides a file the build needs, `npm run check:build` reproduces the container build locally with the real Docker context, and the Dockerfile runs `check:context` itself, so the image build stops before the server does.
 
 ## Product workflow
 

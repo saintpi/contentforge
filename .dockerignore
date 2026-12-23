@@ -1,18 +1,51 @@
 # Environment files and credentials — never send these in the build context.
-.env*
-**/.env*
+# Keep the patterns precise: a broad rule such as "**/*secret*" also drops
+# ordinary source files. `npm run check:context` fails the build when an
+# ignore rule hides a file the build needs.
+.env
+.env.*
+**/.env
+**/.env.*
 *.local
 **/*.local
-*credential*
-**/*credential*
-*secret*
-**/*secret*
+
+# Private keys and certificates.
 *.pem
 **/*.pem
 *.key
 **/*.key
 *.p12
 **/*.p12
+*.pfx
+**/*.pfx
+*.keystore
+**/*.keystore
+*.crt
+**/*.crt
+
+# SSH material.
+id_rsa
+**/id_rsa
+id_rsa.*
+**/id_rsa.*
+id_ed25519
+**/id_ed25519
+id_ed25519.*
+**/id_ed25519.*
+
+# Package registry tokens.
+.npmrc
+**/.npmrc
+.netrc
+**/.netrc
+
+# Credential files by name (exact names, never wildcards).
+credentials.json
+**/credentials.json
+credentials.yaml
+**/credentials.yaml
+credentials.yml
+**/credentials.yml
 
 # Build/runtime and repository noise.
 node_modules
@@ -25,6 +58,8 @@ server/dist
 **/.git
 .DS_Store
 **/.DS_Store
+.foxora/scratch
+**/.foxora/scratch
 
 # Local database and state — never bake user data into an image.
 data

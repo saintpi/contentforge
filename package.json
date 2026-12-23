@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build && npm run build:server",
     "build:server": "tsc -p server/tsconfig.json",
+    "check:context": "node scripts/check-build-context.mjs",
+    "check:build": "node scripts/reproduce-container-build.mjs",
     "lint": "oxlint",
     "test:auth": "bash scripts/auth-check.sh",
     "preview": "vite preview",
